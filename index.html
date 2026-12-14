@@ -151,7 +151,7 @@ function makeMidi(bpm,meter,melody,bass,harmony,arp=[],drums=[]){
   {tick:0,order:0,data:[0xFF,0x03,7,...Array.from("Harmony",c=>c.charCodeAt(0))]},
   {tick:0,order:1,data:[0xC2,4]}
  ]
- const arpTrack=[{tick:0,order:0,data:[0xFF,0x03,10,...Array.from("Arpeggio",c=>c.charCodeAt(0))]},{tick:0,order:1,data:[0xC3,0]}];
+ const arpTrack=[{tick:0,order:0,data:[0xFF,0x03,8,...Array.from("Arpeggio",c=>c.charCodeAt(0))]},{tick:0,order:1,data:[0xC3,0]}];
  const drumTrack=[{tick:0,order:0,data:[0xFF,0x03,5,...Array.from("Drums",c=>c.charCodeAt(0))]}];;
  function addNotes(track,notes,channel){
   for(const n of notes){
