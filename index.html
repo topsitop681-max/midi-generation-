@@ -149,7 +149,7 @@ function verifyMidi(bytes){
  const ascii=p=>String.fromCharCode(bytes[p],bytes[p+1],bytes[p+2],bytes[p+3]);
  const u32=p=>bytes[p]*0x1000000+bytes[p+1]*0x10000+bytes[p+2]*256+bytes[p+3];
  if(bytes.length<26||ascii(0)!=="MThd")return{ok:false,errors:["Missing/short MThd header"]};
- if(u32(4)!==6||bytes[8]!==0||bytes[9]!==1||bytes[10]!==0||bytes[11]!==2||bytes[12]!==1||bytes[13]!==224)fail.push("Header must be format 1, two tracks, 480 PPQ");
+ if(u32(4)!==6||bytes[8]!==0||bytes[9]!==1||bytes[10]!==0||bytes[11]!==3||bytes[12]!==1||bytes[13]!==224)fail.push("Header must be format 1, three tracks, 480 PPQ");
  let p=14,tracks=0;
  while(p+8<=bytes.length){
   const tag=ascii(p),len=u32(p+4),start=p+8,end=start+len;
