@@ -255,12 +255,12 @@ function playComposition(){
 }
 $("play").addEventListener("click",playComposition);
 // Скачивание — обычная пользовательская ссылка. Никаких скрытых click()/автозагрузок.
-function prepareTrackDownloads(result,settings){const host=$("trackDownloads");host.innerHTML="";const parts=[["melody","Мелодия",result.melody],["bass","Бас",result.bass],["harmony","Аккорды",result.harmony],["arp","Арпеджио",result.arp||[]],["drums","Ударные",result.drums||[]]];for(const [key,label,notes] of parts){if(!notes.length)continue;const args=[settings.tempo,settings.meter,key==="melody"?notes:[],key==="bass"?notes:[],key==="harmony"?notes:[],key==="arp"?notes:[],key==="drums"?notes:[]];const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([makeMidi(...args)],{type:"audio/midi"}));a.download=key+".mid";a.textContent="↓ "+label;host.appendChild(a)}}
+function prepareTrackDownloads(result,settings){const host=$("trackDownloads");host.innerHTML="";const parts=[["melody","Мелодия",result.melody],["bass","Бас",result.bass],["harmony","Аккорды",result.harmony],["arp","Арпеджио",result.arp||[]],["drums","Ударные",result.drums||[]]];for(const [key,label,notes] of parts){if(!notes.length)continue;const args=[settings.tempo,settings.meter,key==="melody"?notes:[],key==="bass"?notes:[],key==="harmony"?notes:[],key==="arp"?notes:[],key==="drums"?notes:[]];const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([makeMidi(...args)],{type:"application/octet-stream"}));a.download=key+".mid";a.textContent="↓ "+label;host.appendChild(a)}}
 function prepareMidiDownload(bytes){
  const link=$("downloadMidi");
  if(currentDownloadUrl){URL.revokeObjectURL(currentDownloadUrl);currentDownloadUrl=null}
  if(!bytes){link.removeAttribute("href");link.removeAttribute("download");link.setAttribute("aria-disabled","true");link.setAttribute("tabindex","-1");return}
- currentDownloadUrl=URL.createObjectURL(new Blob([bytes],{type:"audio/midi"}));
+ currentDownloadUrl=URL.createObjectURL(new Blob([bytes],{type:"application/octet-stream"}));
  link.href=currentDownloadUrl;link.download="generated.mid";link.setAttribute("aria-disabled","false");link.removeAttribute("tabindex");
 }
 $("stop").addEventListener("click",stopPlayback);
