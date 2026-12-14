@@ -47,6 +47,7 @@ button{font:inherit;cursor:pointer}.secondary{min-height:48px;padding:8px 13px;b
 <div class="field"><label for="melodyDensity">Плотность мелодии <strong id="melodyDensityValue">70%</strong></label><input id="melodyDensity" type="range" min="20" max="100" value="70"></div>
 <div class="field"><label for="bassActivity">Активность баса <strong id="bassActivityValue">75%</strong></label><input id="bassActivity" type="range" min="20" max="100" value="75"></div>
 <div class="field"><label for="variation">Вариативность мелодии <strong id="variationValue">60%</strong></label><input id="variation" type="range" min="0" max="100" value="60"></div>
+<div class="field"><label for="groove">Ритмика</label><select id="groove"><option value="balanced">Сбалансированная</option><option value="straight">Ровная</option><option value="syncopated">Синкопированная</option></select></div>
 </section>
 <section><h2>PIANO ROLL · ПРОСМОТР И ПРОСЛУШИВАНИЕ</h2>
 <div class="piano-wrap"><canvas id="pianoRoll" width="900" height="330" aria-label="Piano roll с нотами мелодии и баса"></canvas></div>
@@ -65,7 +66,7 @@ const PROGRESSIONS={
  pop:{major:[0,4,5,3],minor:[0,5,2,6]},
  emotional:{major:[5,3,0,4],minor:[5,3,0,4]},
  classic:{major:[0,5,3,4],minor:[0,5,3,4]},
- minor:{major:[0,5,2,6],minor:[0,5,2,6]}
+ minor:{major:[5,3,0,4],minor:[0,5,2,6]}
 };
 const STYLES={calm:{density:.48,vel:61,var:12,bass:.58},energetic:{density:.88,vel:94,var:22,bass:.92},dark:{density:.61,vel:70,var:14,bass:.75},happy:{density:.76,vel:85,var:18,bass:.8}};
 const $=id=>document.getElementById(id);
@@ -100,7 +101,7 @@ function generate(settings){
    prevBass=pitch;
   }
   for(let st=0;st<steps;st++){
-   const strong=isStrong(st),mid=st%2===0,sync=settings.groove==="syncopated"&&!strong&&st%4===3,prob=strong?.99:sync?settings.melodyDensity*.78:mid?settings.melodyDensity*.82:settings.melodyDensity*.55;
+   const strong=isStrong(st),mid=st%2===0,sync=settings.groove==="syncopated"&&!strong&&st%4===3,offbeat=settings.groove==="straight"?0:settings.groove==="balanced"?.42:.68,prob=strong?.99:sync?settings.melodyDensity*.78:mid?settings.melodyDensity*.82:settings.melodyDensity*offbeat;
    if(random()>prob)continue;
    let candidates=[];
    for(let n=60;n<=84;n++)if(inScale(n,scale)&&(!strong||pcs.includes(n%12)))candidates.push(n);
@@ -262,7 +263,7 @@ window.addEventListener("resize",()=>drawPianoRoll());
 
 function generateAndDownload(){
  try{
-  const settings={key:Number($("key").value),tempo:Number($("tempo").value),bars:clamp(Number($("bars").value)||8,4,32),meter:$("meter").value,seed:Number($("seed").value)||0,style:$("style").value,progression:$("progression").value,melodyDensity:Number($("melodyDensity").value)/100,bassActivity:Number($("bassActivity").value)/100,variation:Number($("variation").value)/100,groove:"syncopated"};
+  const settings={key:Number($("key").value),tempo:Number($("tempo").value),bars:clamp(Number($("bars").value)||8,4,32),meter:$("meter").value,seed:Number($("seed").value)||0,style:$("style").value,progression:$("progression").value,melodyDensity:Number($("melodyDensity").value)/100,bassActivity:Number($("bassActivity").value)/100,variation:Number($("variation").value)/100,groove:$("groove").value};
   $("bars").value=settings.bars;
   const result=generate(settings),repeat=generate(settings),check=validate(result),bytes=makeMidi(settings.tempo,settings.meter,result.melody,result.bass,result.harmony),midiCheck=verifyMidi(bytes);
   stopPlayback();currentComposition={result,settings};currentMidiBytes=midiCheck.ok?bytes:null;prepareMidiDownload(currentMidiBytes);$("play").disabled=false;$("stop").disabled=true;
@@ -270,7 +271,7 @@ function generateAndDownload(){
   $("rollInfo").textContent=settings.bars+" тактов · мелодия: "+result.melody.length+" · бас: "+result.bass.length+" · аккорды: "+result.harmony.length;
   const deterministic=JSON.stringify(result)===JSON.stringify(repeat);
   const k=KEYS[settings.key],roman=(k.minor?["i","ii°","III","iv","v","VI","VII"]:["I","ii","iii","IV","V","vi","vii°"]);
-  let lines=["MIDI VALIDATION","===============", "Key: "+k.name,"Tempo: "+settings.tempo+" BPM","Meter: "+settings.meter,"Bars: "+settings.bars,"Seed: "+settings.seed,"Style: "+settings.style,"Progression: "+settings.progression,"Melody density: "+Math.round(settings.melodyDensity*100)+"%","Bass activity: "+Math.round(settings.bassActivity*100)+"%","Melodic variation: "+Math.round(settings.variation*100)+"%","","CHORD PROGRESSION"];
+  let lines=["MIDI VALIDATION","===============", "Key: "+k.name,"Tempo: "+settings.tempo+" BPM","Meter: "+settings.meter,"Bars: "+settings.bars,"Seed: "+settings.seed,"Style: "+settings.style,"Progression: "+settings.progression,"Melody density: "+Math.round(settings.melodyDensity*100)+"%","Bass activity: "+Math.round(settings.bassActivity*100)+"%","Melodic variation: "+Math.round(settings.variation*100)+"%","Groove: "+settings.groove,"","CHORD PROGRESSION"];
   result.chords.forEach(c=>lines.push("Bar "+c.bar+": "+roman[c.degree]+" ("+c.chord.map(n=>NAMES[((n%12)+12)%12]).join(" / ")+")"));
   lines.push("","NOTES","Melody: "+result.melody.length+" notes", "Bass: "+result.bass.length+" notes","Harmony: "+result.harmony.length+" notes","Melody range: "+(result.melody.length?Math.min(...result.melody.map(n=>n.note))+"–"+Math.max(...result.melody.map(n=>n.note)):"—"),"Bass range: "+(result.bass.length?Math.min(...result.bass.map(n=>n.note))+"–"+Math.max(...result.bass.map(n=>n.note)):"—"),"","VALIDATION", "Out-of-scale notes (all parts): "+check.bad.length,"Melody range violations: "+check.melOut.length,"Bass range violations: "+check.bassOut.length,"Harmony range violations: "+result.harmony.filter(n=>n.note<48||n.note>72).length,"Deterministic seed: "+(deterministic?"PASS":"FAIL"),"MIDI structure: "+(midiCheck.ok?"PASS":"FAIL"),"MIDI tracks: 4 (conductor / melody / bass / harmony)",...midiCheck.errors,"Result: "+(check.bad.length||check.melOut.length||check.bassOut.length||!deterministic||!midiCheck.ok?"CHECK FAILED":"PASS"));
   $("report").textContent=lines.join("\n");
