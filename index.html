@@ -28,7 +28,7 @@ button{font:inherit;cursor:pointer}.secondary{min-height:48px;padding:8px 13px;b
 .transport button.primary{background:var(--accent);color:#17121f;border-color:var(--accent)}
 .transport a{display:flex;align-items:center;justify-content:center;text-decoration:none}
 #downloadMidi[aria-disabled="true"]{opacity:.42;pointer-events:none}
-.roll-legend{display:flex;gap:16px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin:9px 0 0}
+.roll-legend{display:flex;gap:16px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin:9px 0 0}.track-downloads{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}.track-downloads a{font-size:12px;color:#ddd;background:#292929;border:1px solid #444;border-radius:8px;padding:8px 10px;text-decoration:none}#deleteNote:disabled,#clearSelection:disabled{opacity:.4}
 .dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px}
 </style>
 </head>
@@ -47,12 +47,12 @@ button{font:inherit;cursor:pointer}.secondary{min-height:48px;padding:8px 13px;b
 <div class="field"><label for="melodyDensity">Плотность мелодии <strong id="melodyDensityValue">70%</strong></label><input id="melodyDensity" type="range" min="20" max="100" value="70"></div>
 <div class="field"><label for="bassActivity">Активность баса <strong id="bassActivityValue">75%</strong></label><input id="bassActivity" type="range" min="20" max="100" value="75"></div>
 <div class="field"><label for="variation">Вариативность мелодии <strong id="variationValue">60%</strong></label><input id="variation" type="range" min="0" max="100" value="60"></div>
-<div class="field"><label for="groove">Ритмика</label><select id="groove"><option value="balanced">Сбалансированная</option><option value="straight">Ровная</option><option value="syncopated">Синкопированная</option></select></div>
+<div class="field"><label for="groove">Ритмика</label><select id="groove"><option value="balanced">Сбалансированная</option><option value="straight">Ровная</option><option value="syncopated">Синкопированная</option></select></div><div class="field"><label for="arpeggio">Арпеджиатор</label><select id="arpeggio"><option value="off">Выключен</option><option value="up">Вверх</option><option value="down">Вниз</option><option value="updown">Вверх / вниз</option><option value="random">Случайный</option></select></div><div class="field"><label for="drums">Ударные</label><select id="drums"><option value="on">Включены</option><option value="off">Выключены</option></select></div>
 </section>
 <section><h2>PIANO ROLL · ПРОСМОТР И ПРОСЛУШИВАНИЕ</h2>
 <div class="piano-wrap"><canvas id="pianoRoll" width="900" height="330" aria-label="Piano roll с нотами мелодии и баса"></canvas></div>
 <div class="roll-legend"><span><i class="dot" style="background:#a78bfa"></i>Мелодия</span><span><i class="dot" style="background:#35b8a5"></i>Бас</span><span><i class="dot" style="background:#f0b45a"></i>Аккорды</span><span id="rollInfo">Сначала сгенерируй композицию.</span></div>
-<div class="transport"><button class="primary" id="play" type="button" disabled>▶ Воспроизвести</button><button id="stop" type="button" disabled>■ Стоп</button><a class="primary" id="downloadMidi" aria-disabled="true" tabindex="-1">↓ Скачать MIDI</a></div>
+<div class="transport"><button class="primary" id="play" type="button" disabled>▶ Воспроизвести</button><button id="stop" type="button" disabled>■ Стоп</button><a class="primary" id="downloadMidi" aria-disabled="true" tabindex="-1">↓ Скачать MIDI</a></div><div class="transport"><button id="deleteNote" type="button" disabled>Удалить ноту</button><button id="clearSelection" type="button" disabled>Снять выбор</button></div><div id="trackDownloads" class="track-downloads"></div><div class="sub">Перетаскивай ноты для перемещения; потяни за правый край для изменения длительности. Выбери ноту и нажми «Удалить».</div>
 </section>
 <section><h2>ОТЧЁТ ВАЛИДАТОРА</h2><pre id="report">Пока ничего не сгенерировано.</pre><div id="status">Готов к генерации.</div></section>
 <div class="sticky"><button class="generate" id="generate" type="button">🎵 Сгенерировать MIDI</button></div>
@@ -87,12 +87,14 @@ function generate(settings){
  const steps=settings.meter==="4/4"?16:12,stepTicks=120,barTicks=steps*stepTicks;
  const bassStride=settings.meter==="6/8"?6:4;
  const isStrong=st=>settings.meter==="6/8"?st%6===0:st%4===0;
- const chords=[],melody=[],bass=[],harmony=[];let prevMel=72,prevBass=36;
+ const chords=[],melody=[],bass=[],harmony=[],arp=[],drums=[];let prevMel=72,prevBass=36;
  for(let bar=0;bar<settings.bars;bar++){
   const degree=progression[k.minor?"minor":"major"][bar%4],chord=chordFor(k,degree),pcs=chord.map(n=>n%12),start=bar*barTicks;
   chords.push({bar:bar+1,degree,chord});
   const harmonyPitches=chord.map(pc=>nearestPitch(((pc%12)+12)%12,48,72,60));
   harmonyPitches.forEach((note,index)=>harmony.push({note,start,duration:Math.max(1,barTicks-12),velocity:clamp(style.vel-22+index*3,32,105)}));
+  if(settings.arpeggio!=="off"){let seq=harmonyPitches.slice();if(settings.arpeggio==="down")seq.reverse();if(settings.arpeggio==="updown")seq=[...seq,...seq.slice(1,-1).reverse()];if(settings.arpeggio==="random")seq.sort(()=>random()-.5);for(let t=0;t<steps*2;t++){const ix=settings.arpeggio==="random"?Math.floor(random()*seq.length):t%seq.length;arp.push({note:seq[ix]+(t%8>=4?12:0),start:start+t*60,duration:50,velocity:clamp(style.vel-18+Math.floor(random()*15),35,112)})}}
+  if(settings.drums==="on")for(let st=0;st<steps;st++){const kick=settings.meter==="6/8"?st%6===0:st%4===0,snare=settings.meter==="6/8"?st%6===3:st%8===4;if(kick)drums.push({note:36,start:start+st*stepTicks,duration:60,velocity:105});if(snare)drums.push({note:38,start:start+st*stepTicks,duration:60,velocity:88});if(st%2===0)drums.push({note:42,start:start+st*stepTicks,duration:40,velocity:st%4===0?66:48})}
   for(let st=0;st<steps;st+=bassStride){
    if(st!==0&&random()>settings.bassActivity)continue;
    const pc=st>0&&random()<.25?pcs[2]:pcs[0];
@@ -114,7 +116,7 @@ function generate(settings){
    prevMel=note;
   }
  }
- return{chords,melody,bass,harmony,scale,barTicks};
+ return{chords,melody,bass,harmony,arp,drums,scale,barTicks};
 }
 // MIDI writer: format 1, two tracks, 480 ticks per quarter.
 function vlq(value){let n=Math.max(0,Math.floor(value)),buffer=n&127;const out=[];while((n>>=7)){buffer<<=8;buffer|=((n&127)|128)}while(true){out.push(buffer&255);if(buffer&128)buffer>>=8;else break}return out}
@@ -127,7 +129,7 @@ function makeTrack(events){
  bytes.push(0,0xFF,0x2F,0);
  return chunk("MTrk",bytes);
 }
-function makeMidi(bpm,meter,melody,bass,harmony){
+function makeMidi(bpm,meter,melody,bass,harmony,arp=[],drums=[]){
  const tempo=Math.round(60000000/bpm);
  const [numerator,denominator]=meter.split("/").map(Number);
  const denominatorPower=Math.round(Math.log2(denominator));
@@ -148,16 +150,18 @@ function makeMidi(bpm,meter,melody,bass,harmony){
  const harmonyTrack=[
   {tick:0,order:0,data:[0xFF,0x03,7,...Array.from("Harmony",c=>c.charCodeAt(0))]},
   {tick:0,order:1,data:[0xC2,4]}
- ];
+ ]
+ const arpTrack=[{tick:0,order:0,data:[0xFF,0x03,10,...Array.from("Arpeggio",c=>c.charCodeAt(0))]},{tick:0,order:1,data:[0xC3,0]}];
+ const drumTrack=[{tick:0,order:0,data:[0xFF,0x03,5,...Array.from("Drums",c=>c.charCodeAt(0))]}];;
  function addNotes(track,notes,channel){
   for(const n of notes){
    track.push({tick:n.start,order:3,data:[0x90|channel,n.note,n.velocity]});
    track.push({tick:n.start+n.duration,order:2,data:[0x80|channel,n.note,0]});
   }
  }
- addNotes(melodyTrack,melody,0);addNotes(bassTrack,bass,1);addNotes(harmonyTrack,harmony,2);
- const header=[...Array.from("MThd",c=>c.charCodeAt(0)),0,0,0,6,0,1,0,4,1,224];
- return new Uint8Array([...header,...makeTrack(conductor),...makeTrack(melodyTrack),...makeTrack(bassTrack),...makeTrack(harmonyTrack)]);
+ addNotes(melodyTrack,melody,0);addNotes(bassTrack,bass,1);addNotes(harmonyTrack,harmony,2);addNotes(arpTrack,arp,3);for(const n of drums){drumTrack.push({tick:n.start,order:3,data:[0x99,n.note,n.velocity]});drumTrack.push({tick:n.start+n.duration,order:2,data:[0x89,n.note,0]});}
+ const header=[...Array.from("MThd",c=>c.charCodeAt(0)),0,0,0,6,0,1,0,6,1,224];
+ return new Uint8Array([...header,...makeTrack(conductor),...makeTrack(melodyTrack),...makeTrack(bassTrack),...makeTrack(harmonyTrack),...makeTrack(arpTrack),...makeTrack(drumTrack)]);
 }
 function validate(result){
  const all=[...result.melody,...result.bass,...result.harmony],bad=all.filter(n=>!inScale(n.note,result.scale));
@@ -169,7 +173,7 @@ function verifyMidi(bytes){
  const ascii=p=>String.fromCharCode(bytes[p],bytes[p+1],bytes[p+2],bytes[p+3]);
  const u32=p=>bytes[p]*0x1000000+bytes[p+1]*0x10000+bytes[p+2]*256+bytes[p+3];
  if(bytes.length<26||ascii(0)!=="MThd")return{ok:false,errors:["Missing/short MThd header"]};
- if(u32(4)!==6||bytes[8]!==0||bytes[9]!==1||bytes[10]!==0||bytes[11]!==4||bytes[12]!==1||bytes[13]!==224)fail.push("Header must be format 1, four tracks, 480 PPQ");
+ if(u32(4)!==6||bytes[8]!==0||bytes[9]!==1||bytes[10]!==0||bytes[11]!==6||bytes[12]!==1||bytes[13]!==224)fail.push("Header must be format 1, four tracks, 480 PPQ");
  let p=14,tracks=0;
  while(p+8<=bytes.length){
   const tag=ascii(p),len=u32(p+4),start=p+8,end=start+len;
@@ -177,11 +181,11 @@ function verifyMidi(bytes){
   if(len<4||bytes[end-3]!==0xFF||bytes[end-2]!==0x2F||bytes[end-1]!==0)fail.push("Track "+(tracks+1)+" has no valid End-of-Track");
   tracks++;p=end;
  }
- if(tracks!==4||p!==bytes.length)fail.push("Expected exactly four complete tracks");
+ if(tracks!==6||p!==bytes.length)fail.push("Expected exactly four complete tracks");
  return{ok:fail.length===0,errors:fail,tracks};
 }
 
-let currentComposition=null,currentMidiBytes=null,currentDownloadUrl=null,audioContext=null,activeSources=[],playTimer=null,playStartedAt=0,playDuration=0,animationFrame=0;
+let currentComposition=null,currentMidiBytes=null,currentDownloadUrl=null,audioContext=null,activeSources=[],playTimer=null,playStartedAt=0,playDuration=0,animationFrame=0,selectedNote=null,dragState=null;
 const roll=$("pianoRoll"),rollCtx=roll.getContext("2d");
 const ROLL={left:48,right:12,top:12,bottom:22,row:12};
 function drawPianoRoll(progress=0){
@@ -223,14 +227,14 @@ function playComposition(){
  audioContext=audioContext||new AudioCtx();
  audioContext.resume().then(()=>{
   const {result,settings}=currentComposition,now=audioContext.currentTime+.08,secondsPerTick=60/settings.tempo/480;
-  const notes=[...result.melody.map(n=>({...n,kind:"melody"})),...result.bass.map(n=>({...n,kind:"bass"})),...result.harmony.map(n=>({...n,kind:"harmony"}))];
+  const notes=[...result.melody.map(n=>({...n,kind:"melody"})),...result.bass.map(n=>({...n,kind:"bass"})),...result.harmony.map(n=>({...n,kind:"harmony"})),...(result.arp||[]).map(n=>({...n,kind:"arp"})),...(result.drums||[]).map(n=>({...n,kind:"drum"}))];
   playDuration=result.barTicks*settings.bars*secondsPerTick;playStartedAt=now;
   for(const n of notes){
    const start=now+n.start*secondsPerTick,duration=Math.max(.06,n.duration*secondsPerTick);
    const osc=audioContext.createOscillator(),gain=audioContext.createGain();
-   osc.type=n.kind==="bass"||n.kind==="harmony"?"triangle":"sine";
-   osc.frequency.value=440*Math.pow(2,(n.note-69)/12);
-   const peak=(n.velocity/127)*(n.kind==="bass"?.20:n.kind==="harmony"?.075:.13);
+   osc.type=n.kind==="bass"||n.kind==="harmony"||n.kind==="drum"?"triangle":"sine";
+   osc.frequency.value=n.kind==="drum"?(n.note===36?65:n.note===38?180:700):440*Math.pow(2,(n.note-69)/12);
+   const peak=(n.velocity/127)*(n.kind==="bass"?.20:n.kind==="harmony"?.075:n.kind==="drum"?.035:.13);
    gain.gain.setValueAtTime(.0001,start);
    gain.gain.linearRampToValueAtTime(peak,start+.012);
    gain.gain.setValueAtTime(peak,start+Math.max(.02,duration-.035));
@@ -251,6 +255,7 @@ function playComposition(){
 }
 $("play").addEventListener("click",playComposition);
 // Скачивание — обычная пользовательская ссылка. Никаких скрытых click()/автозагрузок.
+function prepareTrackDownloads(result,settings){const host=$("trackDownloads");host.innerHTML="";const parts=[["melody","Мелодия",result.melody],["bass","Бас",result.bass],["harmony","Аккорды",result.harmony],["arp","Арпеджио",result.arp||[]],["drums","Ударные",result.drums||[]]];for(const [key,label,notes] of parts){if(!notes.length)continue;const args=[settings.tempo,settings.meter,key==="melody"?notes:[],key==="bass"?notes:[],key==="harmony"?notes:[],key==="arp"?notes:[],key==="drums"?notes:[]];const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([makeMidi(...args)],{type:"audio/midi"}));a.download=key+".mid";a.textContent="↓ "+label;host.appendChild(a)}}
 function prepareMidiDownload(bytes){
  const link=$("downloadMidi");
  if(currentDownloadUrl){URL.revokeObjectURL(currentDownloadUrl);currentDownloadUrl=null}
@@ -263,17 +268,17 @@ window.addEventListener("resize",()=>drawPianoRoll());
 
 function generateAndDownload(){
  try{
-  const settings={key:Number($("key").value),tempo:Number($("tempo").value),bars:clamp(Number($("bars").value)||8,4,32),meter:$("meter").value,seed:Number($("seed").value)||0,style:$("style").value,progression:$("progression").value,melodyDensity:Number($("melodyDensity").value)/100,bassActivity:Number($("bassActivity").value)/100,variation:Number($("variation").value)/100,groove:$("groove").value};
+  const settings={key:Number($("key").value),tempo:Number($("tempo").value),bars:clamp(Number($("bars").value)||8,4,32),meter:$("meter").value,seed:Number($("seed").value)||0,style:$("style").value,progression:$("progression").value,melodyDensity:Number($("melodyDensity").value)/100,bassActivity:Number($("bassActivity").value)/100,variation:Number($("variation").value)/100,groove:$("groove").value,arpeggio:$("arpeggio").value,drums:$("drums").value};
   $("bars").value=settings.bars;
-  const result=generate(settings),repeat=generate(settings),check=validate(result),bytes=makeMidi(settings.tempo,settings.meter,result.melody,result.bass,result.harmony),midiCheck=verifyMidi(bytes);
-  stopPlayback();currentComposition={result,settings};currentMidiBytes=midiCheck.ok?bytes:null;prepareMidiDownload(currentMidiBytes);$("play").disabled=false;$("stop").disabled=true;
+  const result=generate(settings),repeat=generate(settings),check=validate(result),bytes=makeMidi(settings.tempo,settings.meter,result.melody,result.bass,result.harmony,result.arp,result.drums),midiCheck=verifyMidi(bytes);
+  stopPlayback();currentComposition={result,settings};selectedNote=null;updateEditorButtons();currentMidiBytes=midiCheck.ok?bytes:null;prepareMidiDownload(currentMidiBytes);prepareTrackDownloads(result,settings);$("play").disabled=false;$("stop").disabled=true;
   const canvasWidth=Math.max(900,settings.bars*150);roll.width=canvasWidth;drawPianoRoll(0);
   $("rollInfo").textContent=settings.bars+" тактов · мелодия: "+result.melody.length+" · бас: "+result.bass.length+" · аккорды: "+result.harmony.length;
   const deterministic=JSON.stringify(result)===JSON.stringify(repeat);
   const k=KEYS[settings.key],roman=(k.minor?["i","ii°","III","iv","v","VI","VII"]:["I","ii","iii","IV","V","vi","vii°"]);
   let lines=["MIDI VALIDATION","===============", "Key: "+k.name,"Tempo: "+settings.tempo+" BPM","Meter: "+settings.meter,"Bars: "+settings.bars,"Seed: "+settings.seed,"Style: "+settings.style,"Progression: "+settings.progression,"Melody density: "+Math.round(settings.melodyDensity*100)+"%","Bass activity: "+Math.round(settings.bassActivity*100)+"%","Melodic variation: "+Math.round(settings.variation*100)+"%","Groove: "+settings.groove,"","CHORD PROGRESSION"];
   result.chords.forEach(c=>lines.push("Bar "+c.bar+": "+roman[c.degree]+" ("+c.chord.map(n=>NAMES[((n%12)+12)%12]).join(" / ")+")"));
-  lines.push("","NOTES","Melody: "+result.melody.length+" notes", "Bass: "+result.bass.length+" notes","Harmony: "+result.harmony.length+" notes","Melody range: "+(result.melody.length?Math.min(...result.melody.map(n=>n.note))+"–"+Math.max(...result.melody.map(n=>n.note)):"—"),"Bass range: "+(result.bass.length?Math.min(...result.bass.map(n=>n.note))+"–"+Math.max(...result.bass.map(n=>n.note)):"—"),"","VALIDATION", "Out-of-scale notes (all parts): "+check.bad.length,"Melody range violations: "+check.melOut.length,"Bass range violations: "+check.bassOut.length,"Harmony range violations: "+result.harmony.filter(n=>n.note<48||n.note>72).length,"Deterministic seed: "+(deterministic?"PASS":"FAIL"),"MIDI structure: "+(midiCheck.ok?"PASS":"FAIL"),"MIDI tracks: 4 (conductor / melody / bass / harmony)",...midiCheck.errors,"Result: "+(check.bad.length||check.melOut.length||check.bassOut.length||!deterministic||!midiCheck.ok?"CHECK FAILED":"PASS"));
+  lines.push("","NOTES","Melody: "+result.melody.length+" notes", "Bass: "+result.bass.length+" notes","Harmony: "+result.harmony.length+" notes","Arpeggio: "+result.arp.length+" notes","Drums: "+result.drums.length+" hits","Melody range: "+(result.melody.length?Math.min(...result.melody.map(n=>n.note))+"–"+Math.max(...result.melody.map(n=>n.note)):"—"),"Bass range: "+(result.bass.length?Math.min(...result.bass.map(n=>n.note))+"–"+Math.max(...result.bass.map(n=>n.note)):"—"),"","VALIDATION", "Out-of-scale notes (all parts): "+check.bad.length,"Melody range violations: "+check.melOut.length,"Bass range violations: "+check.bassOut.length,"Harmony range violations: "+result.harmony.filter(n=>n.note<48||n.note>72).length,"Deterministic seed: "+(deterministic?"PASS":"FAIL"),"MIDI structure: "+(midiCheck.ok?"PASS":"FAIL"),"MIDI tracks: 6 (conductor / melody / bass / harmony / arpeggio / drums)",...midiCheck.errors,"Result: "+(check.bad.length||check.melOut.length||check.bassOut.length||!deterministic||!midiCheck.ok?"CHECK FAILED":"PASS"));
   $("report").textContent=lines.join("\n");
   $("status").textContent="Создан MIDI с 4 дорожками: "+bytes.length+" байт. "+(check.bad.length===0&&deterministic&&midiCheck.ok?"Проверки пройдены.":"Обнаружены ошибки проверки.");
   // Файл теперь скачивается только по отдельному нажатию «Скачать MIDI».
@@ -281,6 +286,17 @@ function generateAndDownload(){
 }
 $("generate").addEventListener("click",generateAndDownload);
 drawPianoRoll();
+
+function updateEditorButtons(){$("deleteNote").disabled=!selectedNote;$("clearSelection").disabled=!selectedNote}
+function rollPos(e){const r=roll.getBoundingClientRect();return{x:(e.clientX-r.left)*roll.width/r.width,y:(e.clientY-r.top)*roll.height/r.height}}
+function hitNote(p){const {result,settings}=currentComposition,total=(settings.meter==="4/4"?16:12)*120*settings.bars,px=(roll.width-ROLL.left-ROLL.right)/total,ch=(roll.height-ROLL.top-ROLL.bottom)/57;for(const kind of ["melody","bass","arp"]){const arr=result[kind]||[];for(let i=arr.length-1;i>=0;i--){const n=arr[i],x=ROLL.left+n.start*px,y=ROLL.top+(84-n.note)*ch,w=Math.max(2,n.duration*px-1);if(p.x>=x-2&&p.x<=x+w+2&&p.y>=y-1&&p.y<=y+ch+1)return{kind,index:i,note:n,resize:p.x>=x+w-9}}}return null}
+roll.addEventListener("pointerdown",e=>{if(!currentComposition)return;const p=rollPos(e),h=hitNote(p);if(!h){selectedNote=null;updateEditorButtons();drawPianoRoll();return}selectedNote={kind:h.kind,note:h.note};dragState={...h,x:p.x,y:p.y,start:h.note.start,duration:h.note.duration,pitch:h.note.note};try{roll.setPointerCapture(e.pointerId)}catch(_){}e.preventDefault();updateEditorButtons();drawPianoRoll()});
+roll.addEventListener("pointermove",e=>{if(!dragState)return;const p=rollPos(e),{settings}=currentComposition,total=(settings.meter==="4/4"?16:12)*120*settings.bars,px=(roll.width-ROLL.left-ROLL.right)/total,ch=(roll.height-ROLL.top-ROLL.bottom)/57,n=currentComposition.result[dragState.kind][dragState.index],dt=Math.round((p.x-dragState.x)/px/30)*30;if(dragState.resize)n.duration=clamp(dragState.duration+dt,30,total-dragState.start);else{n.start=clamp(dragState.start+dt,0,total-30);n.note=clamp(dragState.pitch+Math.round((dragState.y-p.y)/ch),dragState.kind==="bass"?28:48,96)}drawPianoRoll()});
+function finishEdit(){if(!dragState)return;selectedNote={kind:dragState.kind,note:currentComposition.result[dragState.kind][dragState.index]};dragState=null;const {result,settings}=currentComposition;currentMidiBytes=makeMidi(settings.tempo,settings.meter,result.melody,result.bass,result.harmony,result.arp,result.drums);prepareMidiDownload(currentMidiBytes);prepareTrackDownloads(result,settings);updateEditorButtons();$("status").textContent="Нота изменена. MIDI обновлён."}
+roll.addEventListener("pointerup",finishEdit);roll.addEventListener("pointercancel",()=>{dragState=null});
+$("deleteNote").addEventListener("click",()=>{if(!selectedNote)return;const a=currentComposition.result[selectedNote.kind],i=a.indexOf(selectedNote.note);if(i>=0)a.splice(i,1);selectedNote=null;const {result,settings}=currentComposition;currentMidiBytes=makeMidi(settings.tempo,settings.meter,result.melody,result.bass,result.harmony,result.arp,result.drums);prepareMidiDownload(currentMidiBytes);prepareTrackDownloads(result,settings);updateEditorButtons();drawPianoRoll();$("status").textContent="Нота удалена. MIDI обновлён."});
+$("clearSelection").addEventListener("click",()=>{selectedNote=null;updateEditorButtons();drawPianoRoll()});
+
 </script>
 </body>
 </html>
