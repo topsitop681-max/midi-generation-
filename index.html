@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#111111">
+<title>MIDI Generator</title>
+<style>
+:root{color-scheme:dark;--bg:#111;--panel:#1b1b1b;--field:#252525;--text:#f2f2f2;--muted:#aaa;--accent:#a78bfa;--border:#363636}
+*{box-sizing:border-box}html{background:var(--bg)}body{margin:0 auto;max-width:720px;padding:calc(18px + env(safe-area-inset-top)) 16px calc(104px + env(safe-area-inset-bottom));background:var(--bg);color:var(--text);font:16px system-ui,-apple-system,sans-serif}
+h1{font-size:25px;margin:0 0 5px}.sub{color:var(--muted);font-size:13px;margin-bottom:20px}
+section{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:16px;margin:0 0 13px}h2{font-size:14px;color:var(--accent);margin:0 0 14px;letter-spacing:.04em}
+.field{margin:0 0 15px}.field:last-child{margin-bottom:0}label{display:flex;justify-content:space-between;gap:12px;margin-bottom:7px;font-size:14px;color:#ddd}
+select,input[type=number]{width:100%;min-height:48px;border:1px solid #444;border-radius:9px;padding:10px 12px;background:var(--field);color:var(--text);font:16px system-ui}
+input[type=range]{width:100%;min-height:44px;accent-color:var(--accent)}.seedrow{display:flex;gap:8px}.seedrow input{min-width:0;flex:1}
+button{font:inherit;cursor:pointer}.secondary{min-height:48px;padding:8px 13px;border:1px solid #505050;border-radius:9px;background:#333;color:white;white-space:nowrap}
+.sticky{position:fixed;z-index:3;left:0;right:0;bottom:0;padding:11px 16px calc(11px + env(safe-area-inset-bottom));background:#111f;border-top:1px solid var(--border)}
+.generate{display:block;width:100%;max-width:688px;min-height:56px;margin:auto;border:0;border-radius:12px;background:var(--accent);color:#17121f;font-size:17px;font-weight:750}
+#report{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.65 ui-monospace,monospace;color:#ddd}#status{margin-top:10px;color:var(--muted);font-size:13px}
+@media(min-width:600px){body{padding-left:24px;padding-right:24px}.sticky{padding-left:24px;padding-right:24px}}
+</style>
+</head>
+<body>
+<h1>🎹 MIDI Generator</h1><div class="sub">Генеративная музыка · Offline · Чистый JavaScript</div>
+<section><h2>ОСНОВНЫЕ ПАРАМЕТРЫ</h2>
+<div class="field"><label for="key">Тональность</label><select id="key"></select></div>
+<div class="field"><label for="tempo">Темп <strong id="tempoValue">120 BPM</strong></label><input id="tempo" type="range" min="60" max="200" value="120"></div>
+<div class="field"><label for="bars">Количество тактов</label><input id="bars" type="number" inputmode="numeric" min="4" max="32" value="8"></div>
+<div class="field"><label for="meter">Размер такта</label><select id="meter"><option>4/4</option><option>3/4</option><option>6/8</option></select></div>
+</section>
+<section><h2>ГЕНЕРАЦИЯ</h2>
+<div class="field"><label for="seed">Seed</label><div class="seedrow"><input id="seed" type="number" inputmode="numeric" value="12345"><button class="secondary" id="randomSeed" type="button">🎲 Случайный</button></div></div>
+<div class="field"><label for="style">Стиль</label><select id="style"><option value="calm">Calm — спокойный</option><option value="energetic">Energetic — энергичный</option><option value="dark">Dark — мрачный</option><option value="happy">Happy — радостный</option></select></div>
+</section>
+<section><h2>ОТЧЁТ ВАЛИДАТОРА</h2><pre id="report">Пока ничего не сгенерировано.</pre><div id="status">Готов к генерации.</div></section>
+<div class="sticky"><button class="generate" id="generate" type="button">🎵 Сгенерировать MIDI</button></div>
+<script>
+"use strict";
+const NAMES=["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+const KEYS=[...NAMES.map((n,i)=>({name:n+" major",root:i,minor:false})),...NAMES.map((n,i)=>({name:n+" minor",root:i,minor:true}))];
+const MAJOR=[0,2,4,5,7,9,11],MINOR=[0,2,3,5,7,8,10];
+const PROG={major:[0,4,5,3],minor:[0,5,2,6]};
+const STYLES={calm:{density:.48,vel:61,var:12,bass:.58},energetic:{density:.88,vel:94,var:22,bass:.92},dark:{density:.61,vel:70,var:14,bass:.75},happy:{density:.76,vel:85,var:18,bass:.8}};
+const $=id=>document.getElementById(id);
+KEYS.forEach((k,i)=>{const o=document.createElement("option");o.value=i;o.textContent=k.name;$("key").appendChild(o)});
+$("tempo").addEventListener("input",()=>{$("tempoValue").textContent=$("tempo").value+" BPM"});
+$("randomSeed").addEventListener("click",()=>{$("seed").value=Math.floor(Math.random()*2147483647)});
+function rng(seed){let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function clamp(x,a,b){return Math.max(a,Math.min(b,x))}
+function scaleFor(k){return(k.minor?MINOR:MAJOR).map(x=>(k.root+x)%12)}
+function inScale(n,s){return s.includes(((n%12)+12)%12)}
+function snap(n,s){if(inScale(n,s))return n;let best=n,d=99;for(let x=n-6;x<=n+6;x++)if(inScale(x,s)&&Math.abs(x-n)<d){best=x;d=Math.abs(x-n)}return best}
+function chordFor(k,degree){const p=k.minor?MINOR:MAJOR;return[0,2,4].map(o=>k.root+p[(degree+o)%7]+12*Math.floor((degree+o)/7))}
+function nearestPitch(pc,min,max,target){let best=null,d=Infinity;for(let n=min;n<=max;n++)if(n%12===pc&&Math.abs(n-target)<d){best=n;d=Math.abs(n-target)}return best}
+function noteName(n){return NAMES[((n%12)+12)%12]+(Math.floor(n/12)-1)}
+function generate(settings){
+ const random=rng(settings.seed),k=KEYS[settings.key],scale=scaleFor(k),style=STYLES[settings.style];
+ const steps=settings.meter==="4/4"?16:12,stepTicks=120,barTicks=steps*stepTicks;
+ const chords=[],melody=[],bass=[];let prevMel=72,prevBass=36;
+ for(let bar=0;bar<settings.bars;bar++){
+  const degree=PROG[k.minor?"minor":"major"][bar%4],chord=chordFor(k,degree),pcs=chord.map(n=>n%12),start=bar*barTicks;
+  chords.push({bar:bar+1,degree,chord});
+  for(let st=0;st<steps;st+=4){
+   if(st!==0&&random()>style.bass)continue;
+   const pc=st>0&&random()<.25?pcs[2]:pcs[0];
+   let pitch=nearestPitch(pc,28,52,prevBass);if(pitch===null)pitch=36;
+   bass.push({note:snap(pitch,scale),start:start+st*stepTicks,duration:st%8===0?stepTicks*4:stepTicks*3,velocity:clamp(style.vel-16+Math.floor(random()*18),35,120)});
+   prevBass=pitch;
+  }
+  for(let st=0;st<steps;st++){
+   const strong=st%4===0,mid=st%2===0,prob=strong?.99:mid?style.density*.82:style.density*.55;
+   if(random()>prob)continue;
+   let candidates=[];
+   for(let n=60;n<=84;n++)if(inScale(n,scale)&&(!strong||pcs.includes(n%12)))candidates.push(n);
+   if(!candidates.length)continue;
+   candidates.sort((a,b)=>Math.abs(a-prevMel)-Math.abs(b-prevMel));
+   const pool=candidates.slice(0,Math.min(5,candidates.length));
+   const note=pool[Math.floor(random()*pool.length)];
+   const duration=strong?stepTicks*3:stepTicks*(random()<.35?1:2);
+   melody.push({note:snap(note,scale),start:start+st*stepTicks,duration,velocity:clamp(style.vel+(strong?8:0)+Math.floor((random()-.5)*style.var*2),35,120)});
+   prevMel=note;
+  }
+ }
+ return{chords,melody,bass,scale,barTicks};
+}
+// MIDI writer: format 1, two tracks, 480 ticks per quarter.
+function vlq(value){let n=Math.max(0,Math.floor(value)),buffer=n&127;const out=[];while((n>>=7)){buffer<<=8;buffer|=((n&127)|128)}while(true){out.push(buffer&255);if(buffer&128)buffer>>=8;else break}return out}
+function u32(n){return[(n>>>24)&255,(n>>>16)&255,(n>>>8)&255,n&255]}
+function chunk(tag,data){return[...tag.split("").map(c=>c.charCodeAt(0)),...u32(data.length),...data]}
+function makeTrack(events){
+ events.sort((a,b)=>a.tick-b.tick||a.order-b.order);
+ let bytes=[],last=0;
+ for(const e of events){bytes.push(...vlq(e.tick-last),...e.data);last=e.tick}
+ bytes.push(0,0xFF,0x2F,0);
+ return chunk("MTrk",bytes);
+}
+function makeMidi(bpm,melody,bass){
+ const tempo=Math.round(60000000/bpm);
+ const t1=[{tick:0,order:0,data:[0xFF,0x51,3,(tempo>>16)&255,(tempo>>8)&255,tempo&255]},{tick:0,order:1,data:[0xC0,0]}];
+ const t2=[{tick:0,order:0,data:[0xC1,32]}];
+ function addNotes(track,notes,channel){for(const n of notes){track.push({tick:n.start,order:2,data:[0x90|channel,n.note,n.velocity]});track.push({tick:n.start+n.duration,order:1,data:[0x80|channel,n.note,0]})}}
+ addNotes(t1,melody,0);addNotes(t2,bass,1);
+ const header=[...Array.from("MThd",c=>c.charCodeAt(0)),0,0,0,6,0,1,0,2,1,224];
+ return new Uint8Array([...header,...makeTrack(t1),...makeTrack(t2)]);
+}
+function validate(result){
+ const all=[...result.melody,...result.bass],bad=all.filter(n=>!inScale(n.note,result.scale));
+ const melOut=result.melody.filter(n=>n.note<60||n.note>84),bassOut=result.bass.filter(n=>n.note<28||n.note>52);
+ return{bad,melOut,bassOut};
+}
+function generateAndDownload(){
+ try{
+  const settings={key:Number($("key").value),tempo:Number($("tempo").value),bars:clamp(Number($("bars").value)||8,4,32),meter:$("meter").value,seed:Number($("seed").value)||0,style:$("style").value};
+  $("bars").value=settings.bars;
+  const result=generate(settings),check=validate(result),bytes=makeMidi(settings.tempo,result.melody,result.bass);
+  const k=KEYS[settings.key],roman=(k.minor?["i","ii°","III","iv","v","VI","VII"]:["I","ii","iii","IV","V","vi","vii°"]);
+  let lines=["MIDI VALIDATION","===============", "Key: "+k.name,"Tempo: "+settings.tempo+" BPM","Meter: "+settings.meter,"Bars: "+settings.bars,"Seed: "+settings.seed,"Style: "+settings.style,"","CHORD PROGRESSION"];
+  result.chords.forEach(c=>lines.push("Bar "+c.bar+": "+roman[c.degree]+" ("+c.chord.map(noteName).join(" / ")+")"));
+  lines.push("","NOTES","Melody: "+result.melody.length+" notes","Bass: "+result.bass.length+" notes","Melody range: "+(result.melody.length?Math.min(...result.melody.map(n=>n.note))+"–"+Math.max(...result.melody.map(n=>n.note)):"—"),"Bass range: "+(result.bass.length?Math.min(...result.bass.map(n=>n.note))+"–"+Math.max(...result.bass.map(n=>n.note)):"—"),"","VALIDATION", "Out-of-scale notes: "+check.bad.length,"Melody range violations: "+check.melOut.length,"Bass range violations: "+check.bassOut.length,"Result: "+(check.bad.length||check.melOut.length||check.bassOut.length?"CHECK FAILED":"PASS"));
+  $("report").textContent=lines.join("\n");
+  $("status").textContent="Создан MIDI: "+bytes.length+" байт. "+(check.bad.length===0?"Все ноты в гамме.":"Есть ошибки валидации.");
+  const blob=new Blob([bytes],{type:"audio/midi"}),url=URL.createObjectURL(blob),a=document.createElement("a");
+  a.href=url;a.download="generated.mid";a.style.display="none";document.body.appendChild(a);a.click();a.remove();
+  // iOS Safari может открыть MIDI вместо прямого сохранения. В таком случае
+  // используйте меню «Поделиться» / «Сохранить в Файлы» или откройте страницу в Safari.
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+ }catch(err){$("status").textContent="Ошибка: "+err.message}
+}
+$("generate").addEventListener("click",generateAndDownload);
+</script>
+</body>
+</html>
