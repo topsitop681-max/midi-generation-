@@ -173,7 +173,7 @@ function verifyMidi(bytes){
  const ascii=p=>String.fromCharCode(bytes[p],bytes[p+1],bytes[p+2],bytes[p+3]);
  const u32=p=>bytes[p]*0x1000000+bytes[p+1]*0x10000+bytes[p+2]*256+bytes[p+3];
  if(bytes.length<26||ascii(0)!=="MThd")return{ok:false,errors:["Missing/short MThd header"]};
- if(u32(4)!==6||bytes[8]!==0||bytes[9]!==1||bytes[10]!==0||bytes[11]!==6||bytes[12]!==1||bytes[13]!==224)fail.push("Header must be format 1, four tracks, 480 PPQ");
+ if(u32(4)!==6||bytes[8]!==0||bytes[9]!==1||bytes[10]!==0||bytes[11]!==6||bytes[12]!==1||bytes[13]!==224)fail.push("Header must be format 1, six tracks, 480 PPQ");
  let p=14,tracks=0;
  while(p+8<=bytes.length){
   const tag=ascii(p),len=u32(p+4),start=p+8,end=start+len;
@@ -181,7 +181,7 @@ function verifyMidi(bytes){
   if(len<4||bytes[end-3]!==0xFF||bytes[end-2]!==0x2F||bytes[end-1]!==0)fail.push("Track "+(tracks+1)+" has no valid End-of-Track");
   tracks++;p=end;
  }
- if(tracks!==6||p!==bytes.length)fail.push("Expected exactly four complete tracks");
+ if(tracks!==6||p!==bytes.length)fail.push("Expected exactly six complete tracks");
  return{ok:fail.length===0,errors:fail,tracks};
 }
 
@@ -280,7 +280,7 @@ function generateAndDownload(){
   result.chords.forEach(c=>lines.push("Bar "+c.bar+": "+roman[c.degree]+" ("+c.chord.map(n=>NAMES[((n%12)+12)%12]).join(" / ")+")"));
   lines.push("","NOTES","Melody: "+result.melody.length+" notes", "Bass: "+result.bass.length+" notes","Harmony: "+result.harmony.length+" notes","Arpeggio: "+result.arp.length+" notes","Drums: "+result.drums.length+" hits","Melody range: "+(result.melody.length?Math.min(...result.melody.map(n=>n.note))+"–"+Math.max(...result.melody.map(n=>n.note)):"—"),"Bass range: "+(result.bass.length?Math.min(...result.bass.map(n=>n.note))+"–"+Math.max(...result.bass.map(n=>n.note)):"—"),"","VALIDATION", "Out-of-scale notes (all parts): "+check.bad.length,"Melody range violations: "+check.melOut.length,"Bass range violations: "+check.bassOut.length,"Harmony range violations: "+result.harmony.filter(n=>n.note<48||n.note>72).length,"Deterministic seed: "+(deterministic?"PASS":"FAIL"),"MIDI structure: "+(midiCheck.ok?"PASS":"FAIL"),"MIDI tracks: 6 (conductor / melody / bass / harmony / arpeggio / drums)",...midiCheck.errors,"Result: "+(check.bad.length||check.melOut.length||check.bassOut.length||!deterministic||!midiCheck.ok?"CHECK FAILED":"PASS"));
   $("report").textContent=lines.join("\n");
-  $("status").textContent="Создан MIDI с 4 дорожками: "+bytes.length+" байт. "+(check.bad.length===0&&deterministic&&midiCheck.ok?"Проверки пройдены.":"Обнаружены ошибки проверки.");
+  $("status").textContent="Создан MIDI с 6 дорожками: "+bytes.length+" байт. "+(check.bad.length===0&&deterministic&&midiCheck.ok?"Проверки пройдены.":"Обнаружены ошибки проверки.");
   // Файл теперь скачивается только по отдельному нажатию «Скачать MIDI».
  }catch(err){$("status").textContent="Ошибка: "+err.message}
 }
