@@ -45,7 +45,7 @@ button{font:inherit;cursor:pointer}.secondary{min-height:48px;padding:8px 13px;b
 <section><h2>PIANO ROLL · ПРОСМОТР И ПРОСЛУШИВАНИЕ</h2>
 <div class="piano-wrap"><canvas id="pianoRoll" width="900" height="330" aria-label="Piano roll с нотами мелодии и баса"></canvas></div>
 <div class="roll-legend"><span><i class="dot" style="background:#a78bfa"></i>Мелодия</span><span><i class="dot" style="background:#35b8a5"></i>Бас</span><span id="rollInfo">Сначала сгенерируй композицию.</span></div>
-<div class="transport"><button class="primary" id="play" type="button" disabled>▶ Воспроизвести</button><button id="stop" type="button" disabled>■ Стоп</button></div>
+<div class="transport"><button class="primary" id="play" type="button" disabled>▶ Воспроизвести</button><button id="stop" type="button" disabled>■ Стоп</button><button id="downloadMidi" type="button" disabled>↓ Скачать MIDI</button></div>
 </section>
 <section><h2>ОТЧЁТ ВАЛИДАТОРА</h2><pre id="report">Пока ничего не сгенерировано.</pre><div id="status">Готов к генерации.</div></section>
 <div class="sticky"><button class="generate" id="generate" type="button">🎵 Сгенерировать MIDI</button></div>
@@ -161,7 +161,7 @@ function verifyMidi(bytes){
  return{ok:fail.length===0,errors:fail,tracks};
 }
 
-let currentComposition=null,audioContext=null,activeSources=[],playTimer=null,playStartedAt=0,playDuration=0,animationFrame=0;
+let currentComposition=null,currentMidiBytes=null,audioContext=null,activeSources=[],playTimer=null,playStartedAt=0,playDuration=0,animationFrame=0;
 const roll=$("pianoRoll"),rollCtx=roll.getContext("2d");
 const ROLL={left:48,right:12,top:12,bottom:22,row:12};
 function drawPianoRoll(progress=0){
@@ -229,6 +229,12 @@ function playComposition(){
  }).catch(err=>{$("status").textContent="Не удалось запустить звук: "+err.message});
 }
 $("play").addEventListener("click",playComposition);
+$("downloadMidi").addEventListener("click",()=>{
+ if(!currentMidiBytes)return;
+ const blob=new Blob([currentMidiBytes],{type:"audio/midi"}),url=URL.createObjectURL(blob),a=document.createElement("a");
+ a.href=url;a.download="generated.mid";a.style.display="none";document.body.appendChild(a);a.click();a.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),60000);
+});
 $("stop").addEventListener("click",stopPlayback);
 window.addEventListener("resize",()=>drawPianoRoll());
 
@@ -237,7 +243,7 @@ function generateAndDownload(){
   const settings={key:Number($("key").value),tempo:Number($("tempo").value),bars:clamp(Number($("bars").value)||8,4,32),meter:$("meter").value,seed:Number($("seed").value)||0,style:$("style").value};
   $("bars").value=settings.bars;
   const result=generate(settings),repeat=generate(settings),check=validate(result),bytes=makeMidi(settings.tempo,settings.meter,result.melody,result.bass),midiCheck=verifyMidi(bytes);
-  stopPlayback();currentComposition={result,settings};$("play").disabled=false;$("stop").disabled=true;
+  stopPlayback();currentComposition={result,settings};currentMidiBytes=bytes;$("play").disabled=false;$("stop").disabled=true;$("downloadMidi").disabled=!midiCheck.ok;
   const canvasWidth=Math.max(900,settings.bars*150);roll.width=canvasWidth;drawPianoRoll(0);
   $("rollInfo").textContent=settings.bars+" тактов · "+result.melody.length+" мелодических и "+result.bass.length+" басовых нот";
   const deterministic=JSON.stringify(result)===JSON.stringify(repeat);
@@ -247,11 +253,7 @@ function generateAndDownload(){
   lines.push("","NOTES","Melody: "+result.melody.length+" notes","Bass: "+result.bass.length+" notes","Melody range: "+(result.melody.length?Math.min(...result.melody.map(n=>n.note))+"–"+Math.max(...result.melody.map(n=>n.note)):"—"),"Bass range: "+(result.bass.length?Math.min(...result.bass.map(n=>n.note))+"–"+Math.max(...result.bass.map(n=>n.note)):"—"),"","VALIDATION", "Out-of-scale notes: "+check.bad.length,"Melody range violations: "+check.melOut.length,"Bass range violations: "+check.bassOut.length,"Deterministic seed: "+(deterministic?"PASS":"FAIL"),"MIDI structure: "+(midiCheck.ok?"PASS":"FAIL"),"MIDI tracks: 3 (conductor / melody / bass)",...midiCheck.errors,"Result: "+(check.bad.length||check.melOut.length||check.bassOut.length||!deterministic||!midiCheck.ok?"CHECK FAILED":"PASS"));
   $("report").textContent=lines.join("\n");
   $("status").textContent="Создан MIDI: "+bytes.length+" байт. "+(check.bad.length===0&&deterministic&&midiCheck.ok?"Проверки пройдены.":"Обнаружены ошибки проверки.");
-  const blob=new Blob([bytes],{type:"audio/midi"}),url=URL.createObjectURL(blob),a=document.createElement("a");
-  a.href=url;a.download="generated.mid";a.style.display="none";document.body.appendChild(a);a.click();a.remove();
-  // iOS Safari может открыть MIDI вместо прямого сохранения. В таком случае
-  // используйте меню «Поделиться» / «Сохранить в Файлы» или откройте страницу в Safari.
-  setTimeout(()=>URL.revokeObjectURL(url),60000);
+  // Файл теперь скачивается только по отдельному нажатию «Скачать MIDI».
  }catch(err){$("status").textContent="Ошибка: "+err.message}
 }
 $("generate").addEventListener("click",generateAndDownload);
