@@ -58,11 +58,13 @@ function noteName(n){return NAMES[((n%12)+12)%12]+(Math.floor(n/12)-1)}
 function generate(settings){
  const random=rng(settings.seed),k=KEYS[settings.key],scale=scaleFor(k),style=STYLES[settings.style];
  const steps=settings.meter==="4/4"?16:12,stepTicks=120,barTicks=steps*stepTicks;
+ const bassStride=settings.meter==="6/8"?6:4;
+ const isStrong=st=>settings.meter==="6/8"?st%6===0:st%4===0;
  const chords=[],melody=[],bass=[];let prevMel=72,prevBass=36;
  for(let bar=0;bar<settings.bars;bar++){
   const degree=PROG[k.minor?"minor":"major"][bar%4],chord=chordFor(k,degree),pcs=chord.map(n=>n%12),start=bar*barTicks;
   chords.push({bar:bar+1,degree,chord});
-  for(let st=0;st<steps;st+=4){
+  for(let st=0;st<steps;st+=bassStride){
    if(st!==0&&random()>style.bass)continue;
    const pc=st>0&&random()<.25?pcs[2]:pcs[0];
    let pitch=nearestPitch(pc,28,52,prevBass);if(pitch===null)pitch=36;
@@ -70,7 +72,7 @@ function generate(settings){
    prevBass=pitch;
   }
   for(let st=0;st<steps;st++){
-   const strong=st%4===0,mid=st%2===0,prob=strong?.99:mid?style.density*.82:style.density*.55;
+   const strong=isStrong(st),mid=st%2===0,prob=strong?.99:mid?style.density*.82:style.density*.55;
    if(random()>prob)continue;
    let candidates=[];
    for(let n=60;n<=84;n++)if(inScale(n,scale)&&(!strong||pcs.includes(n%12)))candidates.push(n);
@@ -78,7 +80,7 @@ function generate(settings){
    candidates.sort((a,b)=>Math.abs(a-prevMel)-Math.abs(b-prevMel));
    const pool=candidates.slice(0,Math.min(5,candidates.length));
    const note=pool[Math.floor(random()*pool.length)];
-   const duration=strong?stepTicks*3:stepTicks*(random()<.35?1:2);
+   const duration=strong?(settings.meter==="6/8"?stepTicks*5:stepTicks*3):stepTicks*(random()<.35?1:2);
    melody.push({note:snap(note,scale),start:start+st*stepTicks,duration,velocity:clamp(style.vel+(strong?8:0)+Math.floor((random()-.5)*style.var*2),35,120)});
    prevMel=note;
   }
@@ -110,17 +112,34 @@ function validate(result){
  const melOut=result.melody.filter(n=>n.note<60||n.note>84),bassOut=result.bass.filter(n=>n.note<28||n.note>52);
  return{bad,melOut,bassOut};
 }
+function verifyMidi(bytes){
+ const fail=[];
+ const ascii=p=>String.fromCharCode(bytes[p],bytes[p+1],bytes[p+2],bytes[p+3]);
+ const u32=p=>bytes[p]*0x1000000+bytes[p+1]*0x10000+bytes[p+2]*256+bytes[p+3];
+ if(bytes.length<22||ascii(0)!=="MThd")return{ok:false,errors:["Missing/short MThd header"]};
+ if(u32(4)!==6||bytes[8]!==0||bytes[9]!==1||bytes[10]!==0||bytes[11]!==2||bytes[12]!==1||bytes[13]!==224)fail.push("Header must be format 1, two tracks, 480 PPQ");
+ let p=14,tracks=0;
+ while(p+8<=bytes.length){
+  const tag=ascii(p),len=u32(p+4),start=p+8,end=start+len;
+  if(tag!=="MTrk"||end>bytes.length){fail.push("Invalid track chunk at byte "+p);break}
+  if(len<4||bytes[end-3]!==0xFF||bytes[end-2]!==0x2F||bytes[end-1]!==0)fail.push("Track "+(tracks+1)+" has no valid End-of-Track");
+  tracks++;p=end;
+ }
+ if(tracks!==2||p!==bytes.length)fail.push("Expected exactly two complete tracks");
+ return{ok:fail.length===0,errors:fail,tracks};
+}
 function generateAndDownload(){
  try{
   const settings={key:Number($("key").value),tempo:Number($("tempo").value),bars:clamp(Number($("bars").value)||8,4,32),meter:$("meter").value,seed:Number($("seed").value)||0,style:$("style").value};
   $("bars").value=settings.bars;
-  const result=generate(settings),check=validate(result),bytes=makeMidi(settings.tempo,result.melody,result.bass);
+  const result=generate(settings),repeat=generate(settings),check=validate(result),bytes=makeMidi(settings.tempo,result.melody,result.bass),midiCheck=verifyMidi(bytes);
+  const deterministic=JSON.stringify(result)===JSON.stringify(repeat);
   const k=KEYS[settings.key],roman=(k.minor?["i","ii°","III","iv","v","VI","VII"]:["I","ii","iii","IV","V","vi","vii°"]);
   let lines=["MIDI VALIDATION","===============", "Key: "+k.name,"Tempo: "+settings.tempo+" BPM","Meter: "+settings.meter,"Bars: "+settings.bars,"Seed: "+settings.seed,"Style: "+settings.style,"","CHORD PROGRESSION"];
-  result.chords.forEach(c=>lines.push("Bar "+c.bar+": "+roman[c.degree]+" ("+c.chord.map(noteName).join(" / ")+")"));
-  lines.push("","NOTES","Melody: "+result.melody.length+" notes","Bass: "+result.bass.length+" notes","Melody range: "+(result.melody.length?Math.min(...result.melody.map(n=>n.note))+"–"+Math.max(...result.melody.map(n=>n.note)):"—"),"Bass range: "+(result.bass.length?Math.min(...result.bass.map(n=>n.note))+"–"+Math.max(...result.bass.map(n=>n.note)):"—"),"","VALIDATION", "Out-of-scale notes: "+check.bad.length,"Melody range violations: "+check.melOut.length,"Bass range violations: "+check.bassOut.length,"Result: "+(check.bad.length||check.melOut.length||check.bassOut.length?"CHECK FAILED":"PASS"));
+  result.chords.forEach(c=>lines.push("Bar "+c.bar+": "+roman[c.degree]+" ("+c.chord.map(n=>NAMES[((n%12)+12)%12]).join(" / ")+")"));
+  lines.push("","NOTES","Melody: "+result.melody.length+" notes","Bass: "+result.bass.length+" notes","Melody range: "+(result.melody.length?Math.min(...result.melody.map(n=>n.note))+"–"+Math.max(...result.melody.map(n=>n.note)):"—"),"Bass range: "+(result.bass.length?Math.min(...result.bass.map(n=>n.note))+"–"+Math.max(...result.bass.map(n=>n.note)):"—"),"","VALIDATION", "Out-of-scale notes: "+check.bad.length,"Melody range violations: "+check.melOut.length,"Bass range violations: "+check.bassOut.length,"Deterministic seed: "+(deterministic?"PASS":"FAIL"),"MIDI structure: "+(midiCheck.ok?"PASS":"FAIL"),...midiCheck.errors,"Result: "+(check.bad.length||check.melOut.length||check.bassOut.length||!deterministic||!midiCheck.ok?"CHECK FAILED":"PASS"));
   $("report").textContent=lines.join("\n");
-  $("status").textContent="Создан MIDI: "+bytes.length+" байт. "+(check.bad.length===0?"Все ноты в гамме.":"Есть ошибки валидации.");
+  $("status").textContent="Создан MIDI: "+bytes.length+" байт. "+(check.bad.length===0&&deterministic&&midiCheck.ok?"Проверки пройдены.":"Обнаружены ошибки проверки.");
   const blob=new Blob([bytes],{type:"audio/midi"}),url=URL.createObjectURL(blob),a=document.createElement("a");
   a.href=url;a.download="generated.mid";a.style.display="none";document.body.appendChild(a);a.click();a.remove();
   // iOS Safari может открыть MIDI вместо прямого сохранения. В таком случае
