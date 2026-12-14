@@ -98,9 +98,15 @@ function makeTrack(events){
  bytes.push(0,0xFF,0x2F,0);
  return chunk("MTrk",bytes);
 }
-function makeMidi(bpm,melody,bass){
+function makeMidi(bpm,meter,melody,bass){
  const tempo=Math.round(60000000/bpm);
- const t1=[{tick:0,order:0,data:[0xFF,0x51,3,(tempo>>16)&255,(tempo>>8)&255,tempo&255]},{tick:0,order:1,data:[0xC0,0]}];
+ const [numerator,denominator]=meter.split("/").map(Number);
+ const denominatorPower=Math.round(Math.log2(denominator));
+ const t1=[
+  {tick:0,order:0,data:[0xFF,0x51,3,(tempo>>16)&255,(tempo>>8)&255,tempo&255]},
+  {tick:0,order:0,data:[0xFF,0x58,4,numerator,denominatorPower,24,8]},
+  {tick:0,order:1,data:[0xC0,0]}
+ ];
  const t2=[{tick:0,order:0,data:[0xC1,32]}];
  function addNotes(track,notes,channel){for(const n of notes){track.push({tick:n.start,order:2,data:[0x90|channel,n.note,n.velocity]});track.push({tick:n.start+n.duration,order:1,data:[0x80|channel,n.note,0]})}}
  addNotes(t1,melody,0);addNotes(t2,bass,1);
@@ -132,7 +138,7 @@ function generateAndDownload(){
  try{
   const settings={key:Number($("key").value),tempo:Number($("tempo").value),bars:clamp(Number($("bars").value)||8,4,32),meter:$("meter").value,seed:Number($("seed").value)||0,style:$("style").value};
   $("bars").value=settings.bars;
-  const result=generate(settings),repeat=generate(settings),check=validate(result),bytes=makeMidi(settings.tempo,result.melody,result.bass),midiCheck=verifyMidi(bytes);
+  const result=generate(settings),repeat=generate(settings),check=validate(result),bytes=makeMidi(settings.tempo,settings.meter,result.melody,result.bass),midiCheck=verifyMidi(bytes);
   const deterministic=JSON.stringify(result)===JSON.stringify(repeat);
   const k=KEYS[settings.key],roman=(k.minor?["i","ii°","III","iv","v","VI","VII"]:["I","ii","iii","IV","V","vi","vii°"]);
   let lines=["MIDI VALIDATION","===============", "Key: "+k.name,"Tempo: "+settings.tempo+" BPM","Meter: "+settings.meter,"Bars: "+settings.bars,"Seed: "+settings.seed,"Style: "+settings.style,"","CHORD PROGRESSION"];
