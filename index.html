@@ -48,7 +48,7 @@ button{font:inherit;cursor:pointer}.secondary{min-height:48px;padding:8px 13px;b
 <div class="field"><label for="bassActivity">Активность баса <strong id="bassActivityValue">75%</strong></label><input id="bassActivity" type="range" min="20" max="100" value="75"></div>
 <div class="field"><label for="variation">Вариативность мелодии <strong id="variationValue">60%</strong></label><input id="variation" type="range" min="0" max="100" value="60"></div>
 <div class="field"><label for="groove">Ритмика</label><select id="groove"><option value="balanced">Сбалансированная</option><option value="straight">Ровная</option><option value="syncopated">Синкопированная</option></select></div><div class="field"><label for="arpeggio">Арпеджиатор</label><select id="arpeggio"><option value="off">Выключен</option><option value="up">Вверх</option><option value="down">Вниз</option><option value="updown">Вверх / вниз</option><option value="random">Случайный</option></select></div><div class="field"><label for="drums">Ударные</label><select id="drums"><option value="on">Включены</option><option value="off">Выключены</option></select></div>
-<div class="field"><label for="drumPattern">Рисунок драмки</label><select id="drumPattern"><option value="auto">Авто — менять грув по тактам</option><option value="trap">Trap</option><option value="boombap">Boom bap</option><option value="house">House</option><option value="breakbeat">Breakbeat</option><option value="halftime">Half-time</option><option value="minimal">Minimal</option><option value="random">Случайные вариации</option></select></div>
+<div class="field"><label for="drumPattern">Рисунок драмки</label><select id="drumPattern"><option value="auto">Авто — менять грув по тактам</option><option value="trap">Trap</option><option value="boombap">Boom bap</option><option value="house">House</option><option value="breakbeat">Breakbeat</option><option value="halftime">Half-time</option><option value="minimal">Minimal</option><option value="hardstyle">Hardstyle</option><option value="jumpstyle">Jumpstyle</option><option value="random">Случайные вариации</option></select></div>
 </section>
 <section><h2>PIANO ROLL · ПРОСМОТР И ПРОСЛУШИВАНИЕ</h2>
 <div class="piano-wrap"><canvas id="pianoRoll" width="900" height="330" aria-label="Piano roll с нотами мелодии и баса"></canvas></div>
@@ -102,33 +102,56 @@ function generate(settings){
     house:{kick:[0,4,8,12],snare:[4,12],hat:[2,6,10,14]},
     breakbeat:{kick:[0,3,8,11],snare:[4,12],hat:[1,3,5,7,9,11,13,15]},
     halftime:{kick:[0,10],snare:[8],hat:[0,2,4,6,8,10,12,14]},
-    minimal:{kick:[0,8],snare:[4,12],hat:[0,4,8,12]}
+    minimal:{kick:[0,8],snare:[4,12],hat:[0,4,8,12]},
+    hardstyle:{kick:[0,4,8,12],snare:[4,12],hat:[2,6,10,14]},
+    jumpstyle:{kick:[0,3,6,9,12,15],snare:[4,12],hat:[2,6,10,14]}
    };
    const autoByStyle={calm:"minimal",energetic:"breakbeat",dark:"halftime",happy:"house"};
    const available=Object.keys(patterns);
    let patternName=settings.drumPattern==="auto"?(autoByStyle[settings.style]||"boombap"):settings.drumPattern;
    if(settings.drumPattern==="random")patternName=available[Math.floor(random()*available.length)];
-   // Переключаем близкие варианты между тактами, сохраняя общий характер грува.
-   if(settings.drumPattern==="auto"&&bar>0&&random()<.42){
-    const family=patternName==="house"?["house","boombap"]:patternName==="minimal"?["minimal","halftime"]:patternName==="breakbeat"?["breakbeat","boombap"]:["trap","halftime","minimal"];
-    patternName=family[Math.floor(random()*family.length)];
-   }
+   const danceMode=patternName==="hardstyle"||patternName==="jumpstyle";
+   // Song-level arrangement: intro -> build -> main -> breakdown -> final lift.
+   const progress=(bar+.5)/settings.bars;
+   const phase=progress<.16?"intro":progress<.36?"build":progress<.70?"main":progress<.84?"break":"final";
+   const phaseEnergy=phase==="intro"?.48:phase==="build"?.72:phase==="main"?1:phase==="break"?.42:.96;
+   const family=patternName==="house"?["house","boombap"]:patternName==="minimal"?["minimal","halftime"]:patternName==="breakbeat"?["breakbeat","boombap"]:patternName==="trap"?["trap","halftime"]:patternName==="hardstyle"?["hardstyle","hardstyle","jumpstyle"]:patternName==="jumpstyle"?["jumpstyle","jumpstyle","hardstyle"]:["boombap","trap","breakbeat"];
+   if(bar>0&&settings.drumPattern!=="random"&&settings.drumPattern!=="auto"&&random()<.20)patternName=family[Math.floor(random()*family.length)];
+   if(settings.drumPattern==="auto"&&bar>0&&random()<.48)patternName=family[Math.floor(random()*family.length)];
    const pat=patterns[patternName]||patterns.boombap;
    const mapSteps=list=>[...new Set(list.map(x=>Math.min(steps-1,Math.round(x*steps/16))))];
    const kicks=mapSteps(pat.kick),snares=mapSteps(pat.snare),hats=mapSteps(pat.hat);
-   // Небольшие случайные пропуски/добавления и филл в конце каждого второго такта.
+   const fillBar=(bar+1)%4===0||bar===settings.bars-1;
    for(let st=0;st<steps;st++){
     let kick=kicks.includes(st),snare=snares.includes(st),hat=hats.includes(st);
-    if(kick&&st!==0&&random()<.13)kick=false;
-    if(!kick&&st>0&&random()<.055)kick=true;
-    if(snare&&st!==0&&random()<.08)snare=false;
-    if(!snare&&bar%2===1&&st===steps-1&&random()<.7)snare=true;
-    if(hat&&random()<.12)hat=false;
-    if(!hat&&random()<.08)hat=true;
-    if(kick)drums.push({note:36,start:start+st*stepTicks,duration:60,velocity:clamp(94+Math.floor(random()*24),75,120)});
-    if(snare)drums.push({note:38,start:start+st*stepTicks,duration:60,velocity:clamp(76+Math.floor(random()*28),60,112)});
-    if(hat)drums.push({note:42,start:start+st*stepTicks,duration:35,velocity:clamp((st%4===0?62:42)+Math.floor(random()*18),25,82)});
-    if(bar%2===1&&st===steps-1&&random()<.55)drums.push({note:46,start:start+st*stepTicks,duration:35,velocity:55+Math.floor(random()*22)});
+    // Vary arrangement density by section, not just by random hits.
+    if(phase==="intro"&&st>0&&(st%4!==0))kick=false;
+    if(phase==="build"&&st%2===1&&random()<.35)hat=true;
+    if(phase==="break"&&st%4!==0){kick=false;if(st%2===1)hat=false}
+    if(phase==="final"&&st%2===1&&random()<.35)hat=true;
+    if(kick&&st!==0&&random()<.09)kick=false;
+    if(!kick&&phase!=="break"&&st>0&&random()<(phase==="build"?.10:.045))kick=true;
+    if(snare&&st!==0&&random()<.055)snare=false;
+    if(hat&&random()<(phase==="main"?.07:.16))hat=false;
+    if(!hat&&phase!=="break"&&random()<(phase==="build"?.20:.07))hat=true;
+    const tick=start+st*stepTicks;
+    if(kick){
+     const velocity=clamp((danceMode?112:94)+Math.floor(random()*(danceMode?9:25))+(phase==="main"||phase==="final"?4:0),65,127);
+     drums.push({note:36,start:tick,duration:60,velocity});
+     if(danceMode&&phase!=="break"&&st%4===0)drums.push({note:35,start:tick,duration:55,velocity:clamp(velocity-28,45,100)});
+    }
+    if(snare&&phase!=="intro")drums.push({note:danceMode?39:38,start:tick,duration:55,velocity:clamp((danceMode?90:76)+Math.floor(random()*28),55,115)});
+    if(hat)drums.push({note:42,start:tick,duration:32,velocity:clamp((st%4===0?58:38)+Math.floor(random()*22)+(phase==="build"?12:0),22,88)});
+    if((phase==="build"||phase==="final")&&st%4===2&&random()<.45)drums.push({note:46,start:tick,duration:35,velocity:52+Math.floor(random()*28)});
+    // Short snare/tom roll into every fourth bar and the ending.
+    if(fillBar&&st>=steps-4&&random()<(danceMode?.72:.48)){
+     const rollNote=st%2===0?(danceMode?38:47):(danceMode?39:45);
+     drums.push({note:rollNote,start:tick,duration:30,velocity:clamp(58+(st-(steps-4))*12+Math.floor(random()*15),50,112)});
+    }
+   }
+   // Crash marks section changes and the final drop.
+   if(bar===0||phase==="main"&&progress>.36&&progress<.48||phase==="final"&&bar>0&&((bar+1)%4===1)){
+    drums.push({note:49,start:start,duration:90,velocity:phase==="main"||phase==="final"?105:72});
    }
   }
   for(let st=0;st<steps;st+=bassStride){
