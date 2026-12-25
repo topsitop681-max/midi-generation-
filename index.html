@@ -53,7 +53,7 @@ button{font:inherit;cursor:pointer}.secondary{min-height:48px;padding:8px 13px;b
 </section>
 <section><h2>PIANO ROLL · ПРОСМОТР И ПРОСЛУШИВАНИЕ</h2>
 <div class="piano-wrap"><canvas id="pianoRoll" width="900" height="330" aria-label="Piano roll с нотами мелодии и баса"></canvas></div>
-<div class="roll-legend"><span><i class="dot" style="background:#a78bfa"></i>Мелодия</span><span><i class="dot" style="background:#35b8a5"></i>Бас</span><span><i class="dot" style="background:#e58ca8"></i>Гитара</span><span><i class="dot" style="background:#8cc7ff"></i>Лид</span><span><i class="dot" style="background:#f0b45a"></i>Аккорды</span><span id="rollInfo">Сначала сгенерируй композицию.</span></div>
+<div class="roll-legend"><span><i class="dot" style="background:#a78bfa"></i>Мелодия</span><span><i class="dot" style="background:#35b8a5"></i>Бас</span><span><i class="dot" style="background:#e58ca8"></i>Гитара</span><span><i class="dot" style="background:#8cc7ff"></i>Лид</span><span><i class="dot" style="background:#c7a7ff"></i>Вторая мелодия</span><span><i class="dot" style="background:#f0b45a"></i>Аккорды</span><span id="rollInfo">Сначала сгенерируй композицию.</span></div>
 <div class="transport"><button class="primary" id="play" type="button" disabled>▶ Воспроизвести</button><button id="stop" type="button" disabled>■ Стоп</button><a class="primary" id="downloadMidi" aria-disabled="true" tabindex="-1">↓ Скачать MIDI</a></div><div class="transport"><button id="deleteNote" type="button" disabled>Удалить ноту</button><button id="clearSelection" type="button" disabled>Снять выбор</button></div><div id="trackDownloads" class="track-downloads"></div><div class="sub">Перетаскивай ноты для перемещения; потяни за правый край для изменения длительности. Выбери ноту и нажми «Удалить».</div>
 </section>
 <section><h2>ОТЧЁТ ВАЛИДАТОРА</h2><pre id="report">Пока ничего не сгенерировано.</pre><div id="status">Готов к генерации.</div></section>
@@ -75,7 +75,7 @@ const $=id=>document.getElementById(id);
 KEYS.forEach((k,i)=>{const o=document.createElement("option");o.value=i;o.textContent=k.name;$("key").appendChild(o)});
 $("tempo").addEventListener("input",()=>{$("tempoValue").textContent=$("tempo").value+" BPM"});
 [["melodyDensity","melodyDensityValue"],["bassActivity","bassActivityValue"],["variation","variationValue"]].forEach(([input,label])=>$(input).addEventListener("input",()=>{$(label).textContent=$(input).value+"%"}));
-$("randomSeed").addEventListener("click",()=>{$("seed").value=Math.floor(Math.random()*2147483647)});
+$("randomSeed").addEventListener("click",()=>{$("seed").value=(crypto.getRandomValues(new Uint32Array(1))[0]>>>0)});
 function rng(seed){let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 function clamp(x,a,b){return Math.max(a,Math.min(b,x))}
 function scaleFor(k){return(k.minor?MINOR:MAJOR).map(x=>(k.root+x)%12)}
@@ -112,11 +112,11 @@ function generate(settings){
     house:{kick:[0,4,8,12],snare:[4,12],hat:[2,6,10,14]},
     breakbeat:{kick:[0,3,8,11],snare:[4,12],hat:[1,3,5,7,9,11,13,15]},
     halftime:{kick:[0,10],snare:[8],hat:[0,2,4,6,8,10,12,14]},
-    minimal:{kick:[0,8],snare:[4,12],hat:[0,4,8,12]},
+    minimal:{kick:[0,8],snare:[4,12],hat:[0,4,8,12]},drill:{kick:[0,3,7,11],snare:[8],hat:[0,1,3,4,6,7,9,11,12,14]},dnb:{kick:[0,5,8,13],snare:[4,12],hat:[2,3,6,10,11,14]},techno:{kick:[0,4,8,12],snare:[4,12],hat:[2,6,10,14]},ambient:{kick:[0],snare:[12],hat:[4,12]},
     hardstyle:{kick:[0,4,8,12],snare:[4,12],hat:[2,6,10,14]},
     jumpstyle:{kick:[0,3,6,9,12,15],snare:[4,12],hat:[2,6,10,14]}
    };
-   const autoByStyle={calm:"minimal",energetic:"breakbeat",dark:"halftime",happy:"house"};
+   const autoByStyle={calm:"minimal",energetic:"breakbeat",dark:"halftime",happy:"house",trap:"trap",drill:"drill",boombap:"boombap",lofi:"minimal",house:"house",techno:"techno",synthwave:"house",dnb:"dnb",hardstyle:"hardstyle",jumpstyle:"jumpstyle",ambient:"ambient"};
    const available=Object.keys(patterns);
    let patternName=settings.drumPattern==="auto"?(autoByStyle[settings.style]||"boombap"):settings.drumPattern;
    if(settings.drumPattern==="random")patternName=available[Math.floor(random()*available.length)];
@@ -125,7 +125,7 @@ function generate(settings){
    const progress=(bar+.5)/settings.bars;
    const phase=progress<.16?"intro":progress<.36?"build":progress<.70?"main":progress<.84?"break":"final";
    const phaseEnergy=phase==="intro"?.48:phase==="build"?.72:phase==="main"?1:phase==="break"?.42:.96;
-   const family=patternName==="house"?["house","boombap"]:patternName==="minimal"?["minimal","halftime"]:patternName==="breakbeat"?["breakbeat","boombap"]:patternName==="trap"?["trap","halftime"]:patternName==="hardstyle"?["hardstyle","hardstyle","jumpstyle"]:patternName==="jumpstyle"?["jumpstyle","jumpstyle","hardstyle"]:["boombap","trap","breakbeat"];
+   const family=patternName==="house"?["house","boombap","techno"]:patternName==="minimal"?["minimal","halftime","ambient"]:patternName==="breakbeat"?["breakbeat","boombap","dnb"]:patternName==="trap"?["trap","halftime","drill"]:patternName==="drill"?["drill","trap","halftime"]:patternName==="dnb"?["dnb","breakbeat","drill"]:patternName==="techno"?["techno","house","minimal"]:patternName==="ambient"?["ambient","minimal","halftime"]:patternName==="hardstyle"?["hardstyle","hardstyle","jumpstyle"]:patternName==="jumpstyle"?["jumpstyle","jumpstyle","hardstyle"]:["boombap","trap","breakbeat"];
    if(bar>0&&settings.drumPattern!=="random"&&settings.drumPattern!=="auto"&&random()<.20)patternName=family[Math.floor(random()*family.length)];
    if(settings.drumPattern==="auto"&&bar>0&&random()<.48)patternName=family[Math.floor(random()*family.length)];
    const pat=patterns[patternName]||patterns.boombap;
@@ -172,7 +172,7 @@ function generate(settings){
    prevBass=pitch;
   }
   for(let st=0;st<steps;st++){
-   const strong=isStrong(st),mid=st%2===0,sync=settings.groove==="syncopated"&&!strong&&st%4===3,offbeat=settings.groove==="straight"?0:settings.groove==="balanced"?.42:.68,prob=strong?.99:sync?settings.melodyDensity*.78:mid?settings.melodyDensity*.82:settings.melodyDensity*offbeat;
+   const strong=isStrong(st),mid=st%2===0,sync=settings.groove==="syncopated"&&!strong&&st%4===3,offbeat=settings.groove==="straight"?0:settings.groove==="balanced"?.42:.68,stylePulse=style.phrase===7||style.phrase===14?.72:style.phrase===4||style.phrase===5||style.phrase===11?1.12:style.phrase===8||style.phrase===9||style.phrase===12||style.phrase===13?1.08:1,phraseGate=style.phrase===14?st%4===0||st%4===2:style.phrase===4||style.phrase===5?st%4!==1:style.phrase===8||style.phrase===9?st%2===0:true,prob=(strong?.99:sync?settings.melodyDensity*.78:mid?settings.melodyDensity*.82:settings.melodyDensity*offbeat)*stylePulse*(phraseGate?1:.35);
    if(random()>prob)continue;
    let candidates=[];
    for(let n=60;n<=84;n++)if(inScale(n,scale)&&(!strong||pcs.includes(n%12)))candidates.push(n);
@@ -208,7 +208,7 @@ function makeMidi(bpm,meter,melody,bass,harmony,arp=[],drums=[],guitar=[],lead=[
  return new Uint8Array([...header,...tracks.flat()]);
 }
 function validate(result){
- const all=[...result.melody,...result.bass,...result.harmony,...(result.arp||[]),...(result.guitar||[]),...(result.lead||[])],bad=all.filter(n=>!inScale(n.note,result.scale));
+ const all=[...result.melody,...result.bass,...result.harmony,...(result.arp||[]),...(result.guitar||[]),...(result.lead||[]),...(result.counter||[])],bad=all.filter(n=>!inScale(n.note,result.scale));
  const melOut=result.melody.filter(n=>n.note<60||n.note>84),bassOut=result.bass.filter(n=>n.note<28||n.note>52);
  return{bad,melOut,bassOut};
 }
@@ -243,7 +243,7 @@ function drawPianoRoll(progress=0){
  for(const n of result.harmony){const x=left+n.start*px,w=Math.max(2,n.duration*px-1),y=yFor(n.note)+1;ctx.fillStyle="#f0b45a";ctx.globalAlpha=.78;ctx.fillRect(x,y,w,Math.max(3,cellH-2));ctx.globalAlpha=1;}
  for(const n of result.bass.concat(result.melody,result.guitar||[],result.lead||[],result.counter||[],result.arp||[])){
   const isMel=result.melody.includes(n),x=left+n.start*px,w=Math.max(2,n.duration*px-1),y=yFor(n.note)+1;
-  ctx.fillStyle=isMel?"#a78bfa":(result.guitar||[]).includes(n)?"#e58ca8":(result.lead||[]).includes(n)?"#8cc7ff":(result.arp||[]).includes(n)?"#c7a7ff":"#35b8a5";ctx.globalAlpha=isMel?.92:.88;
+  ctx.fillStyle=isMel?"#a78bfa":(result.guitar||[]).includes(n)?"#e58ca8":(result.lead||[]).includes(n)?"#8cc7ff":(result.counter||[]).includes(n)?"#c7a7ff":(result.arp||[]).includes(n)?"#d6b7ff":"#35b8a5";ctx.globalAlpha=isMel?.92:.88;
   ctx.fillRect(x,y,w,Math.max(3,cellH-2));ctx.globalAlpha=1;
  }
  const head=left+progress*totalTicks*px;ctx.strokeStyle="#fff";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(head,top);ctx.lineTo(head,H-bottom);ctx.stroke();
