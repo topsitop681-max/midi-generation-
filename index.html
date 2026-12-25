@@ -145,7 +145,7 @@ function generate(settings){
      drums.push({note:36,start:tick,duration:60,velocity});
      if(danceMode&&phase!=="break"&&st%4===0)drums.push({note:35,start:tick,duration:55,velocity:clamp(velocity-28,45,100)});
     }
-    if(snare&&phase!=="intro")drums.push({note:danceMode?39:38,start:tick,duration:55,velocity:clamp((danceMode?90:76)+Math.floor(random()*28),55,115)});
+    if(snare&&phase!=="intro"){drums.push({note:38,start:tick,duration:55,velocity:clamp((danceMode?90:76)+Math.floor(random()*28),55,115)});if(random()<.34)drums.push({note:39,start:tick,duration:48,velocity:clamp(54+Math.floor(random()*32),35,92)});}
     if(hat)drums.push({note:42,start:tick,duration:32,velocity:clamp((st%4===0?58:38)+Math.floor(random()*22)+(phase==="build"?12:0),22,88)});
     if((phase==="build"||phase==="final")&&st%4===2&&random()<.45)drums.push({note:46,start:tick,duration:35,velocity:52+Math.floor(random()*28)});
     // Short snare/tom roll into every fourth bar and the ending.
